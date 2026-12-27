@@ -128,7 +128,7 @@ a{text-decoration:none;color:var(--ac2)}
 @media(max-width:600px){.mb-igrid{grid-template-columns:1fr 1fr}.mb-cgrid{grid-template-columns:1fr}}
 </style>
 </head>
-<body>
+<body hidden>
 <div class="hd"><h1>📊 사라요가 콘텐츠 관리자</h1><p>블로그 현황 · 키워드 커버리지 · 다음 글 추천 · 콘텐츠 건강도</p><div class="hd-links"><a href="https://www.sarayoga.co.kr" target="_blank">🌐 사이트</a><a href="https://www.sarayoga.co.kr/blog/" target="_blank">📝 블로그</a><a href="https://github.com/galincia-hub/sara" target="_blank">🔧 GitHub</a><a href="https://analytics.google.com" target="_blank">📊 Analytics</a></div></div>
 <div class="ct">
 <div class="tabs" id="tabs"><button class="tab on" data-t="overview">📈 현황</button><button class="tab" data-t="posts">📝 글목록</button><button class="tab" data-t="keywords">🔑 키워드</button><button class="tab" data-t="suggest">✍️ 블로그작성</button><button class="tab" data-t="members">👥 회원관리</button></div>
@@ -227,8 +227,38 @@ a{text-decoration:none;color:var(--ac2)}
 
 <div class="toast" id="toast"></div>
 
+<script src="admin-auth-config.js"></script>
 <script>
-(function(){var s=sessionStorage.getItem('sara_pw');if(s!=='0408'){var p=prompt('🔐 관리자 비밀번호');if(p!=='0408'){location.href='index.html';}else{sessionStorage.setItem('sara_pw','0408');}}})();
+const adminHash = window.ADMIN_PW_SHA256;
+const adminAuthReady = typeof adminHash === 'string' && adminHash.length === 64 && adminHash.toLowerCase() !== 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855' &&
+  /^[0-9a-f]+$/i.test(adminHash) && window.isSecureContext &&
+  typeof window.crypto?.subtle?.digest === 'function' && typeof TextEncoder === 'function';
+
+async function hashAdminPassword(password) {
+  const bytes = new TextEncoder().encode(password);
+  const digest = await window.crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+async function authenticateAdmin() {
+  if (!adminAuthReady) return false;
+
+  try {
+    if (sessionStorage.getItem('sara_pw') === adminHash) return true;
+
+    const password = prompt('🔐 관리자 비밀번호');
+    if (password === null || password === '') return false;
+
+    const hash = await hashAdminPassword(password);
+    if (hash !== adminHash.toLowerCase()) return false;
+
+    sessionStorage.setItem('sara_pw', adminHash);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 var POSTS=[];
 
 var T1=[{k:"대전 도구테라피",d:"도구별 가이드"},{k:"블랙롤테라피 대전",d:"블랙롤 효과"},{k:"대전 인사이드플로우",d:"입문 가이드"},{k:"대전 근막이완 요가",d:"원리/효과"},{k:"대전 얼라인먼트 요가",d:"얼라인먼트란?"},{k:"요가 도구 테라피",d:"전국 가이드"}];
@@ -633,31 +663,42 @@ async function mbSaveRecord(){
   btn.disabled=false;btn.textContent='수업 기록 저장';
 }
 
-// Init — posts.json fetch
-fetch('blog/posts.json')
-  .then(function(r){if(!r.ok)throw new Error(r.status);return r.json();})
-  .then(function(data){
-    POSTS=data.map(function(p){
-      var s=p.slug||"";
-      var rg=s.indexOf("서대전-")===0?"서대전":s.indexOf("대전중구-")===0?"대전 중구":"";
-      return {
-        slug:s,
-        title:p.title||"",
-        cat:p.category||[],
-        date:p.date||"",
-        sum:p.summary||"",
-        tags:p.tags||[],
-        fr:p.fr||"",
-        tier:p.tier||autoTier(p.title||""),
-        rg:p.rg||rg,
-        pinned:p.pinned||false
-      };
+authenticateAdmin().then(function(authenticated) {
+  if (!authenticated) {
+    location.href = 'index.html';
+    return;
+  }
+
+  document.body.hidden = false;
+  loadPosts();
+});
+
+function loadPosts() {
+  fetch('blog/posts.json')
+    .then(function(r){if(!r.ok)throw new Error(r.status);return r.json();})
+    .then(function(data){
+      POSTS=data.map(function(p){
+        var s=p.slug||"";
+        var rg=s.indexOf("서대전-")===0?"서대전":s.indexOf("대전중구-")===0?"대전 중구":"";
+        return {
+          slug:s,
+          title:p.title||"",
+          cat:p.category||[],
+          date:p.date||"",
+          sum:p.summary||"",
+          tags:p.tags||[],
+          fr:p.fr||"",
+          tier:p.tier||autoTier(p.title||""),
+          rg:p.rg||rg,
+          pinned:p.pinned||false
+        };
+      });
+      render();
+    })
+    .catch(function(e){
+      document.getElementById("metrics").innerHTML='<div style="color:#c0392b;padding:16px">posts.json 로드 실패 — 로컬 서버에서 열어주세요.<br><small>'+e+'</small></div>';
     });
-    render();
-  })
-  .catch(function(e){
-    document.getElementById("metrics").innerHTML='<div style="color:#c0392b;padding:16px">posts.json 로드 실패 — 로컬 서버에서 열어주세요.<br><small>'+e+'</small></div>';
-  });
+}
 </script>
 </body>
 </html>

@@ -5,7 +5,7 @@
 ```
 sarayoga-site/
 ├── index.html          ← 메인 페이지
-├── admin.html          ← 관리자 대시보드 (비밀번호: sara2026)
+├── admin.html          ← 관리자 대시보드 (인증 설정: ADMIN_AUTH_SETUP.md 참조)
 ├── blog/
 │   ├── index.html      ← 블로그 목록 페이지
 │   ├── posts.json      ← 글 데이터 (단일 소스)
